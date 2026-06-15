@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>뉴스 요약 로봇</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #ffffff;
+    --bg2: #f5f5f4;
+    --bg3: #f0efec;
+    --text: #1a1a1a;
+    --text2: #6b6b6b;
+    --text3: #9b9b9b;
+    --border: rgba(0,0,0,0.1);
+    --border2: rgba(0,0,0,0.18);
+    --accent: #4A46B8;
+    --accent-dark: #3C3489;
+    --accent-light: #EEEDFE;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1c;
+      --bg2: #262626;
+      --bg3: #2e2e2e;
+      --text: #f0f0f0;
+      --text2: #a0a0a0;
+      --text3: #666;
+      --border: rgba(255,255,255,0.1);
+      --border2: rgba(255,255,255,0.18);
+      --accent-light: #2a2860;
+    }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg3);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  .app {
+    max-width: 960px;
+    margin: 0 auto;
+    background: var(--bg);
+    min-height: 100vh;
+    box-shadow: 0 0 0 0.5px var(--border);
+  }
+
+  /* HEADER */
+  .header {
+    padding: 1.25rem 1.5rem 0;
+    border-bottom: 0.5px solid var(--border);
+    position: sticky; top: 0;
+    background: var(--bg);
+    z-index: 10;
+  }
+  .header-top {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 1rem;
+  }
+  .logo {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .logo i { font-size: 16px; color: #fff; }
+  .app-title { font-size: 17px; font-weight: 600; color: var(--text); }
+  .last-updated { font-size: 12px; color: var(--text3); margin-left: auto; }
+
+  /* API KEY BANNER */
+  .api-banner {
+    margin: 0 1.5rem 1rem;
+    padding: 10px 14px;
+    background: #FAEEDA;
+    border: 0.5px solid #FAC775;
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    color: #633806;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .api-banner.hidden { display: none; }
+  .api-banner i { font-size: 15px; flex-shrink: 0; }
+  .api-banner a { color: #633806; font-weight: 500; }
+
+  /* TABS */
+  .tabs { display: flex; gap: 0; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 8px 16px; font-size: 13px;
+    color: var(--text2); cursor: pointer;
+    border: none; border-bottom: 2px solid transparent;
+    background: none; white-space: nowrap;
+    transition: color 0.15s;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
+  .tab:hover:not(.active) { color: var(--text); }
+
+  /* MAIN */
+  .main { padding: 1.25rem 1.5rem; }
+
+  /* API KEY INPUT */
+  .key-row {
+    display: flex; gap: 8px; margin-bottom: 1rem;
+  }
+  .key-row input {
+    flex: 1; font-size: 13px; padding: 8px 12px;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius-md);
+    background: var(--bg);
+    color: var(--text);
+    font-family: monospace;
+  }
+  .key-row input::placeholder { color: var(--text3); font-family: sans-serif; }
+
+  /* SOURCE BAR */
+  .source-bar { display: flex; gap: 8px; margin-bottom: 0.75rem; align-items: center; }
+  .source-bar input {
+    flex: 1; font-size: 13px; padding: 8px 12px;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius-md);
+    background: var(--bg); color: var(--text);
+  }
+  .source-bar input::placeholder { color: var(--text3); }
+
+  .btn {
+    padding: 8px 14px; font-size: 13px;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius-md);
+    background: var(--bg); color: var(--text);
+    cursor: pointer; white-space: nowrap;
+    display: flex; align-items: center; gap: 5px;
+    transition: background 0.15s;
+  }
+  .btn:hover { background: var(--bg2); }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+  .btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+
+  /* CHIPS */
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 1rem; }
+  .chip {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 10px; font-size: 12px;
+    border: 0.5px solid var(--border);
+    border-radius: 20px;
+    background: var(--bg2); color: var(--text2);
+    cursor: pointer; user-select: none;
+    transition: all 0.15s;
+  }
+  .chip.active { background: var(--accent-light); color: var(--accent-dark); border-color: #AFA9EC; }
+  .chip:hover:not(.active) { border-color: var(--border2); }
+  .chip-x { font-size: 11px; color: var(--text3); margin-left: 2px; opacity: 0.7; }
+  .chip-x:hover { opacity: 1; }
+
+  /* PROGRESS */
+  .progress-wrap {
+    width: 100%; background: var(--bg2);
+    border-radius: 4px; height: 3px; margin-bottom: 0.75rem;
+    overflow: hidden; display: none;
+  }
+  .progress-bar {
+    height: 100%; background: var(--accent);
+    border-radius: 4px; transition: width 0.3s;
+  }
+
+  /* STATUS */
+  .status { font-size: 12px; color: var(--text3); margin-bottom: 1rem; min-height: 18px; }
+  .status.loading { color: var(--accent); }
+  .status.error { color: #A32D2D; }
+
+  /* GRID */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 12px;
+  }
+
+  /* CARD */
+  .card {
+    background: var(--bg);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1rem 1.1rem;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .card:hover { border-color: var(--border2); box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+
+  .cat-badge {
+    display: inline-block;
+    font-size: 11px; font-weight: 500;
+    padding: 2px 8px; border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  .cat-경제 { background: #FAEEDA; color: #633806; }
+  .cat-기술 { background: #EEEDFE; color: #3C3489; }
+  .cat-정치 { background: #FCEBEB; color: #791F1F; }
+  .cat-사회 { background: #E1F5EE; color: #085041; }
+  .cat-국제 { background: #E6F1FB; color: #0C447C; }
+  .cat-기타 { background: #f0efec; color: #5F5E5A; }
+
+  .card-title {
+    font-size: 14px; font-weight: 500;
+    color: var(--text); line-height: 1.45; margin-bottom: 8px;
+  }
+  .card-summary {
+    font-size: 13px; color: var(--text2);
+    line-height: 1.65; margin-bottom: 10px;
+  }
+  .card-meta {
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card-source { font-size: 11px; color: var(--text3); display: flex; align-items: center; gap: 3px; }
+  .card-link {
+    font-size: 11px; color: var(--accent);
+    text-decoration: none; display: flex; align-items: center; gap: 2px;
+  }
+  .card-link:hover { text-decoration: underline; }
+
+  /* EMPTY */
+  .empty {
+    grid-column: 1/-1;
+    text-align: center; padding: 4rem 1rem;
+    color: var(--text3); font-size: 14px;
+  }
+  .empty i { font-size: 36px; display: block; margin-bottom: 10px; opacity: 0.35; }
+
+  @media (max-width: 600px) {
+    .main { padding: 1rem; }
+    .header { padding: 1rem 1rem 0; }
+    .key-row, .source-bar { flex-wrap: wrap; }
+    .key-row input, .source-bar input { width: 100%; flex: unset; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="header-top">
+      <div class="logo"><i class="ti ti-robot"></i></div>
+      <span class="app-title">뉴스 요약 로봇</span>
+      <span class="last-updated" id="last-updated"></span>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-cat="전체">전체</button>
+      <button class="tab" data-cat="경제">경제</button>
+      <button class="tab" data-cat="기술">기술</button>
+      <button class="tab" data-cat="정치">정치</button>
+      <button class="tab" data-cat="사회">사회</button>
+      <button class="tab" data-cat="국제">국제</button>
+    </div>
+  </div>
+
+  <div class="main">
+
+    <div class="api-banner" id="api-banner">
+      <i class="ti ti-key"></i>
+      <span>Anthropic API 키가 필요해요. <a href="https://console.anthropic.com/settings/keys" target="_blank">여기서 발급</a>받고 아래에 입력하세요.</span>
+    </div>
+
+    <div class="key-row">
+      <input type="password" id="api-key" placeholder="Anthropic API Key (sk-ant-...)" autocomplete="off" />
+      <button class="btn" id="save-key-btn"><i class="ti ti-device-floppy"></i> 저장</button>
+    </div>
+
+    <div class="source-bar">
+      <input type="url" id="url-input" placeholder="RSS URL 직접 추가 (선택사항)" />
+      <button class="btn" id="add-btn"><i class="ti ti-plus"></i> 추가</button>
+      <button class="btn btn-primary" id="fetch-btn"><i class="ti ti-refresh"></i> 뉴스 가져오기</button>
+    </div>
+
+    <div class="chips" id="chips"></div>
+
+    <div class="progress-wrap" id="progress-wrap">
+      <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+    </div>
+
+    <div class="status" id="status">API 키를 입력하고 뉴스 가져오기를 눌러주세요.</div>
+
+    <div class="grid" id="grid">
+      <div class="empty"><i class="ti ti-news"></i>뉴스를 가져오면 여기에 표시돼요</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DEFAULT_SOURCES = [
+  { label: "네이버 IT/과학", url: "https://rss.news.naver.com/main/rss/it/index.naver", active: true },
+  { label: "네이버 경제",    url: "https://rss.news.naver.com/main/rss/economic/index.naver", active: true },
+  { label: "네이버 정치",    url: "https://rss.news.naver.com/main/rss/politics/index.naver", active: false },
+  { label: "네이버 사회",    url: "https://rss.news.naver.com/main/rss/society/index.naver", active: false },
+  { label: "네이버 세계",    url: "https://rss.news.naver.com/main/rss/world/index.naver", active: false },
+];
+
+let sources = [...DEFAULT_SOURCES];
+let allNews = [];
+let activeTab = "전체";
+let isLoading = false;
+
+const $ = id => document.getElementById(id);
+const chipsEl = $("chips"), gridEl = $("grid"), statusEl = $("status");
+const progressWrap = $("progress-wrap"), progressBar = $("progress-bar");
+const fetchBtn = $("fetch-btn"), addBtn = $("add-btn");
+const urlInput = $("url-input"), apiBanner = $("api-banner");
+const apiKeyInput = $("api-key"), saveKeyBtn = $("save-key-btn");
+const lastUpdatedEl = $("last-updated");
+
+// API Key 로컬 저장
+function getApiKey() { return localStorage.getItem("claude_api_key") || ""; }
+function saveApiKey(k) { localStorage.setItem("claude_api_key", k); }
+
+apiKeyInput.value = getApiKey();
+if (getApiKey()) apiBanner.classList.add("hidden");
+
+saveKeyBtn.onclick = () => {
+  const k = apiKeyInput.value.trim();
+  if (!k.startsWith("sk-ant-")) { alert("올바른 Anthropic API 키를 입력해주세요 (sk-ant-로 시작)"); return; }
+  saveApiKey(k);
+  apiBanner.classList.add("hidden");
+  setStatus("API 키가 저장됐어요.");
+};
+
+function renderChips() {
+  chipsEl.innerHTML = "";
+  sources.forEach((s, i) => {
+    const chip = document.createElement("div");
+    chip.className = "chip" + (s.active ? " active" : "");
+    chip.innerHTML = `<i class="ti ti-rss" style="font-size:11px"></i>${s.label}<span class="chip-x">✕</span>`;
+    chip.querySelector(".chip-x").onclick = e => { e.stopPropagation(); sources.splice(i,1); renderChips(); };
+    chip.onclick = () => { sources[i].active = !sources[i].active; renderChips(); };
+    chipsEl.appendChild(chip);
+  });
+}
+
+function setStatus(msg, type="") {
+  statusEl.textContent = msg;
+  statusEl.className = "status" + (type ? " " + type : "");
+}
+
+function setProgress(pct) {
+  progressWrap.style.display = pct >= 100 ? "none" : "block";
+  progressBar.style.width = pct + "%";
+  if (pct >= 100) setTimeout(() => { progressBar.style.width = "0%"; }, 400);
+}
+
+async function fetchRSS(url) {
+  const proxy = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(url)}&count=5`;
+  const r = await fetch(proxy);
+  if (!r.ok) throw new Error("RSS fetch 실패");
+  const data = await r.json();
+  if (data.status !== "ok") throw new Error("RSS 파싱 실패");
+  return data.items.map(item => ({
+    title: (item.title || "").replace(/<[^>]+>/g, ""),
+    link: item.link || "",
+    content: (item.description || item.content || "").replace(/<[^>]+>/g, "").slice(0, 400),
+    source: data.feed?.title || url,
+  }));
+}
+
+async function summarizeWithAI(articles, apiKey) {
+  const prompt = `다음 뉴스 기사들을 분석해서 각 기사마다 JSON 배열로 반환해줘.
+각 항목은 반드시 이 필드를 포함해야 해:
+- "title": 원래 제목 (그대로)
+- "category": "경제", "기술", "정치", "사회", "국제", "기타" 중 하나
+- "summary": 핵심 내용 2-3문장 한국어 요약
+
+반드시 JSON 배열만 반환하고, 다른 텍스트나 마크다운 없이 순수 JSON만 출력해.
+
+기사 목록:
+${articles.map((a, i) => `[${i+1}] 제목: ${a.title}\n내용: ${a.content}`).join("\n\n")}`;
+
+  const resp = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-calls": "true"
+    },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      max_tokens: 1500,
+      messages: [{ role: "user", content: prompt }]
+    })
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error?.message || "API 오류 " + resp.status);
+  }
+  const data = await resp.json();
+  const text = data.content?.[0]?.text || "[]";
+  return JSON.parse(text.replace(/```json|```/g, "").trim());
+}
+
+function renderGrid() {
+  const filtered = activeTab === "전체" ? allNews : allNews.filter(n => n.category === activeTab);
+  gridEl.innerHTML = "";
+  if (filtered.length === 0) {
+    gridEl.innerHTML = `<div class="empty"><i class="ti ti-news-off"></i>${allNews.length === 0 ? "뉴스를 가져오기 버튼으로 시작해보세요" : "이 카테고리에 뉴스가 없어요"}</div>`;
+    return;
+  }
+  filtered.forEach(n => {
+    const cat = n.category || "기타";
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <span class="cat-badge cat-${cat}">${cat}</span>
+      <div class="card-title">${n.title}</div>
+      <div class="card-summary">${n.summary}</div>
+      <div class="card-meta">
+        <span class="card-source"><i class="ti ti-building-newspaper" style="font-size:11px"></i>${n.source}</span>
+        ${n.link ? `<a class="card-link" href="${n.link}" target="_blank" rel="noopener">원문 <i class="ti ti-external-link" style="font-size:10px"></i></a>` : ""}
+      </div>`;
+    gridEl.appendChild(card);
+  });
+}
+
+$("tabs").addEventListener("click", e => {
+  const tab = e.target.closest(".tab");
+  if (!tab) return;
+  activeTab = tab.dataset.cat;
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  tab.classList.add("active");
+  renderGrid();
+});
+
+addBtn.onclick = () => {
+  const url = urlInput.value.trim();
+  if (!url) return;
+  try {
+    const label = new URL(url).hostname.replace("www.", "");
+    sources.push({ label, url, active: true });
+    renderChips();
+    urlInput.value = "";
+  } catch { alert("올바른 URL을 입력해주세요"); }
+};
+
+fetchBtn.onclick = async () => {
+  if (isLoading) return;
+  const apiKey = getApiKey() || apiKeyInput.value.trim();
+  if (!apiKey) { setStatus("API 키를 먼저 입력해주세요.", "error"); return; }
+  const activeSources = sources.filter(s => s.active);
+  if (activeSources.length === 0) { setStatus("활성화된 소스가 없어요. 칩을 클릭해서 선택해주세요.", "error"); return; }
+
+  isLoading = true; fetchBtn.disabled = true;
+  allNews = []; gridEl.innerHTML = "";
+  setProgress(5); setStatus("RSS 피드 가져오는 중...", "loading");
+
+  let rawArticles = [];
+  for (let i = 0; i < activeSources.length; i++) {
+    try {
+      const items = await fetchRSS(activeSources[i].url);
+      rawArticles.push(...items.map(a => ({ ...a, sourceLabel: activeSources[i].label })));
+    } catch(e) { console.warn("RSS 실패:", activeSources[i].label, e); }
+    setProgress(5 + Math.round(((i+1)/activeSources.length) * 35));
+  }
+
+  if (rawArticles.length === 0) {
+    setStatus("RSS 피드를 불러오지 못했어요.", "error");
+    setProgress(100); isLoading = false; fetchBtn.disabled = false; return;
+  }
+
+  setStatus(`${rawArticles.length}개 기사 AI 요약 중...`, "loading");
+  setProgress(45);
+
+  const BATCH = 8;
+  for (let i = 0; i < rawArticles.length; i += BATCH) {
+    const batch = rawArticles.slice(i, i + BATCH);
+    try {
+      const summaries = await summarizeWithAI(batch, apiKey);
+      summaries.forEach((s, j) => { if (batch[j]) allNews.push({ ...batch[j], ...s }); });
+    } catch(e) {
+      setStatus("AI 오류: " + e.message, "error");
+      batch.forEach(a => allNews.push({ ...a, category: "기타", summary: a.content.slice(0, 100) + "..." }));
+    }
+    setProgress(45 + Math.round(((i + BATCH)/rawArticles.length) * 50));
+  }
+
+  setProgress(100);
+  const now = new Date();
+  lastUpdatedEl.textContent = `업데이트 ${now.getHours()}:${String(now.getMinutes()).padStart(2,"0")}`;
+  setStatus(`총 ${allNews.length}개 기사 요약 완료`);
+  isLoading = false; fetchBtn.disabled = false;
+  renderGrid();
+};
+
+renderChips();
+</script>
+</body>
+</html>
